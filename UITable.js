@@ -2,6 +2,14 @@ import { objectTester, calculateMinMaxValue, formatNumberForDisplay } from "./UI
 import UITableBase from "./UITableBase"
 import UISelection from "./UISelection"
 
+function axisPosition(axis, value) {
+    const upper = axis.findIndex(point => point > value)
+    if(upper === -1) return axis.length - 1
+    if(upper === 0) return 0
+    const lower = upper - 1
+    return lower + (value - axis[lower]) / (axis[upper] - axis[lower])
+}
+
 export default class UITable extends UITableBase {
     get interpolateEnabled() { return this.#interpolateElement.hidden === false }
     set interpolateEnabled(interpolateEnabled) { this.#interpolateElement.hidden = !interpolateEnabled }
@@ -320,21 +328,12 @@ export default class UITable extends UITableBase {
         this.#constructInterpolateEventListeners()
     }
 
-    trail(x, y = 0, z) {
-        const xAxis = this.xAxis
-        const yAxis = this.yAxis
-        const cellWidth = this._valueElement.firstChild.offsetWidth
-        const cellHeight = this._valueElement.firstChild.offsetHeight
-        const cellX = this._valueElement.firstChild.offsetLeft
-        const celly = this._valueElement.firstChild.offsetTop
-        let xAxisIndex = xAxis.findIndex(tx => tx>x)
-        if(xAxisIndex < 0) xAxisIndex = xAxis.length-1
-        else if(xAxisIndex > 0 && xAxisIndex < xAxis.length-1) xAxisIndex += (x - xAxis[xAxisIndex-1])/ (xAxis[xAxisIndex] - xAxis[xAxisIndex-1]) - 1
-        let yAxisIndex = yAxis.findIndex(ty => ty>y)
-        if(yAxisIndex < 0) yAxisIndex = yAxis.length-1
-        else if(yAxisIndex > 0 && yAxisIndex < yAxis.length-1) yAxisIndex += (y - yAxis[yAxisIndex-1])/ (yAxis[yAxisIndex] - yAxis[yAxisIndex-1]) - 1
-        x = cellX + xAxisIndex * cellWidth + cellWidth/2
-        y = celly + yAxisIndex * cellHeight + cellHeight/2
+    trail(x, y = 0, z, xAxis = this.xAxis, yAxis = this.yAxis) {
+        const cell = this._valueElement.firstChild
+        const cellWidth = cell.offsetWidth
+        const cellHeight = cell.offsetHeight
+        x = cell.offsetLeft + (axisPosition(xAxis, x) + 0.5) * cellWidth
+        y = cell.offsetTop + (axisPosition(yAxis, y) + 0.5) * cellHeight
 
         let ellipse
         if(this.#trailElement.children.length > 0) {
