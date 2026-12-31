@@ -13,6 +13,8 @@ function axisPosition(axis, value) {
 export default class UITable extends UITableBase {
     get interpolateEnabled() { return this.#interpolateElement.hidden === false }
     set interpolateEnabled(interpolateEnabled) { this.#interpolateElement.hidden = !interpolateEnabled }
+    get smoothEnabled() { return !this.#smoothElement.hidden }
+    set smoothEnabled(enabled) { this.#smoothElement.hidden = !enabled }
     get modifyEnabled() { return this.#modifyElement.hidden === false }
     set modifyEnabled(modifyEnabled) { this.#modifyElement.hidden = !modifyEnabled }
     get pasteEnabled() { return this.#pasteOptionsElement.hidden === false }
@@ -182,6 +184,7 @@ export default class UITable extends UITableBase {
     #interpolateXElement    = document.createElement(`div`)
     #interpolateYElement    = document.createElement(`div`)
     #interpolateXYElement   = document.createElement(`div`)
+    #smoothElement          = document.createElement(`div`)
 
     #resolutionElement      = document.createElement(`div`)
     _xResolutionElement     = document.createElement(`input`)
@@ -291,6 +294,19 @@ export default class UITable extends UITableBase {
         this.#interpolateXElement.class     = `modify-button interpolatex`
         this.#interpolateYElement.class     = `modify-button interpolatey`
         this.#interpolateXYElement.class    = `modify-button interpolatexy`
+        //smoothing toolbar
+        this.#rightToolbarElement.append(this.#smoothElement)
+        this.#smoothElement.className = `smooth container`
+        this.#smoothElement.textContent = `Smooth`
+        for(const direction of [`X`, `Y`, `XY`]) {
+            const button = this.#smoothElement.appendChild(document.createElement(`button`))
+            button.type = `button`
+            button.className = `modify-button`
+            button.textContent = direction
+            button.title = `Smooth ${direction}`
+            button.setAttribute(`aria-label`, button.title)
+            button.addEventListener(`click`, () => this.#smooth(direction.toLowerCase()))
+        }
         //trail
         this.#trailElement.style = `position:absolute; pointer-events: none;" z-index="100`
         this.#trailElement.setAttribute(`overflow`, `visible`)
@@ -943,6 +959,40 @@ export default class UITable extends UITableBase {
             modify(`percent`)
         })
     }
+    #smooth(directions) {
+        let changed = false
+        for(const axis of directions) {
+            const horizontal = axis === `x`
+            const headers = horizontal ? this._xAxisElement : this._yAxisElement
+            const onAxis = headers.querySelector(`.selected`) !== null
+            const editable = horizontal ? this.xAxisModifiable : this.yAxisModifiable
+            if((onAxis && !editable) || (!onAxis && this.options))
+                continue
+            const source = onAxis ? headers : this._valueElement
+            const stride = onAxis || horizontal ? 1 : this.xResolution
+            // Read the whole selection before applying this pass, so a smoothed
+            // cell never becomes the input for its next neighbour.
+            const updates = new Map()
+            for(const cell of source.querySelectorAll(`.selected`)) {
+                const index = onAxis ? cell[axis] : cell.x + cell.y * this.xResolution
+                const before = source.children[index - stride]
+                const after = source.children[index + stride]
+                if(before?.[axis] !== cell[axis] - 1 || after?.[axis] !== cell[axis] + 1)
+                    continue
+                if(!before.classList.contains(`selected`) || !after.classList.contains(`selected`))
+                    continue
+                if(![before.value, cell.value, after.value].every(Number.isFinite))
+                    continue
+                const value = before.value / 4 + cell.value / 2 + after.value / 4
+                if(value !== cell.value)
+                    updates.set(cell, value)
+            }
+            updates.forEach((value, cell) => { cell.value = value })
+            if(updates.size) changed = true
+        }
+        if(changed) this.dispatchEvent(new Event(`change`, { bubbles: true }))
+    }
+
     #constructInterpolateEventListeners() {
         const interpolateX = () => {
             let selectedElements = this._valueElement.querySelectorAll(`.selected`)
